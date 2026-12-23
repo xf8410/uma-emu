@@ -1,0 +1,42 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static files and localization text check (no bundle execution)
+        run: |
+          test -f index.html
+          test -f README.md
+          test -f js/app.944ba74a.js
+          test -f js/chunk-vendors.ffe88327.js
+          grep -q 'lang="zh-CN"' index.html
+          grep -q '赛马娘赛道模拟器' index.html
+          grep -q '简体中文' js/app.944ba74a.js
+          grep -q '冠军会议' js/app.944ba74a.js
+          grep -q '1 马身 = 2.5m' README.md
+          python3 - <<'PY'
+          import json, pathlib
+          js = pathlib.Path("js/app.944ba74a.js").read_text()
+          def module_json(mid):
+              i = js.find(mid + ":function")
+              if i < 0:
+                  i = js.find('"' + mid + '":function')
+              assert i >= 0, mid
+              j = js.find("JSON.parse('", i) + len("JSON.parse('")
+              k = j
+              while True:
+                  k = js.find("'", k)
+                  assert k > 0
+                  if js[k-1] != "\\":
+                      break
+                  k += 1
+              return json.loads(js[j:k].replace("\\'", "'"))
+          ui = module_json("96c4")
+          skill = module_json("efa4")
+          assert ui["emulatorType"]["champMeet"] == "冠军会议"
+          assert ui["message"]["style"] == "跑法"
+          assert len(skill) == 907, len(skill)
+          print("locale payloads OK:", sum(len(v) for v in ui.values()), "ui,", len(skill), "skills")
+          PY
